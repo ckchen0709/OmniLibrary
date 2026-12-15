@@ -20,10 +20,16 @@ struct RuleRepository {
 
     func load() throws -> [SiteRule] {
         if fileManager.fileExists(atPath: fileURL.path) {
-            return try decode(Data(contentsOf: fileURL))
+            let data = try Data(contentsOf: fileURL)
+            migrateSelection(from: data)
+            let stored = try decode(data)
+            let updated = try mergeDefaultPages(into: stored)
+            if updated != stored || containsLegacyIDs(data) || containsLegacyDetailFields(data) || containsLegacyIndexFields(data) { try save(updated) }
+            return updated
         }
         if let previous = defaults.data(forKey: "siteRules") {
-            let migrated = try decode(previous)
+            migrateSelection(from: previous)
+            let migrated = try mergeDefaultPages(into: decode(previous))
             try save(migrated)
             defaults.removeObject(forKey: "siteRules")
             return migrated
@@ -31,6 +37,66 @@ struct RuleRepository {
         let initial = try loadDefaults()
         try save(initial)
         return initial
+    }
+
+    private func mergeDefaultPages(into rules: [SiteRule]) throws -> [SiteRule] {
+        let bundled = try loadDefaults()
+        return rules.map { rule in
+            guard let original = bundled.first(where: { $0.resolvedURL($0.indexURL) == rule.resolvedURL(rule.indexURL) }) else { return rule }
+            var updated = rule
+            if updated.pages == nil, let pages = original.pages, !pages.isEmpty {
+                if updated.domain == nil { updated.domain = original.domain }
+                updated.pages = pages
+            }
+            if updated.detailTitleSelector == nil || updated.detailTitleSelector == "h1.nd-t2" { updated.detailTitleSelector = original.detailTitleSelector }
+            if updated.detailCoverSelector == nil { updated.detailCoverSelector = original.detailCoverSelector }
+            if updated.detailDescriptionSelector == nil { updated.detailDescriptionSelector = original.detailDescriptionSelector }
+            if updated.detailRule?.tagSelector == nil { updated.detailRule?.tagSelector = original.detailRule?.tagSelector }
+            if updated.detailRule?.commentItemSelector == nil { updated.detailRule?.commentItemSelector = original.detailRule?.commentItemSelector }
+            if updated.detailRule?.commentAuthorSelector == nil { updated.detailRule?.commentAuthorSelector = original.detailRule?.commentAuthorSelector }
+            if updated.detailRule?.commentTextSelector == nil { updated.detailRule?.commentTextSelector = original.detailRule?.commentTextSelector }
+            if updated.detailRule?.commentTimeSelector == nil { updated.detailRule?.commentTimeSelector = original.detailRule?.commentTimeSelector }
+            if updated.detailRule?.commentRatingSelector == nil { updated.detailRule?.commentRatingSelector = original.detailRule?.commentRatingSelector }
+            return updated
+        }
+    }
+
+    private func containsLegacyIDs(_ data: Data) -> Bool {
+        guard let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return false }
+        return rules.contains { rule in
+            if rule["id"] != nil { return true }
+            return (rule["pages"] as? [[String: Any]] ?? []).contains { $0["id"] != nil }
+        }
+    }
+
+    private func migrateSelection(from data: Data) {
+        guard defaults.string(forKey: "selectedRuleURL") == nil,
+              let selected = defaults.string(forKey: "selectedRule"),
+              let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
+              let match = rules.first(where: { ($0["id"] as? String)?.lowercased() == selected.lowercased() }),
+              let url = (match["indexRule"] as? [String: Any])?["indexURL"] as? String ?? match["indexURL"] as? String else { return }
+        let domain = match["domain"] as? String ?? ""
+        let expanded = url.replacingOccurrences(of: "{domain:}", with: domain)
+        let resolved = URL(string: expanded, relativeTo: URL(string: domain))?.absoluteURL.absoluteString ?? url
+        defaults.set((match["name"] as? String ?? "") + "\n" + resolved, forKey: "selectedRuleURL")
+    }
+
+    private static let legacyDetailKeys = [
+        "detailTitleSelector": "titleSelector", "detailCoverSelector": "coverSelector",
+        "detailAuthorSelector": "authorSelector", "detailDescriptionSelector": "descriptionSelector",
+        "chapterSelector": "chapterSelector", "chapterTitleSelector": "chapterTitleSelector", "chapterLinkSelector": "chapterLinkSelector"
+    ]
+
+    private static let legacyIndexKeys = ["indexURL", "searchURL", "itemSelector", "titleSelector", "linkSelector", "coverSelector", "authorSelector"]
+
+    private func containsLegacyIndexFields(_ data: Data) -> Bool {
+        guard let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return false }
+        return rules.contains { rule in Self.legacyIndexKeys.contains { rule[$0] != nil } }
+    }
+
+    private func containsLegacyDetailFields(_ data: Data) -> Bool {
+        guard let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return false }
+        return rules.contains { rule in Self.legacyDetailKeys.keys.contains { rule[$0] != nil } }
     }
 
     func save(_ rules: [SiteRule]) throws {
@@ -45,7 +111,21 @@ struct RuleRepository {
     }
 
     private func decode(_ data: Data) throws -> [SiteRule] {
-        let rules = try JSONDecoder().decode([SiteRule].self, from: data)
+        guard var objects = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw RuleStorageError.invalidData }
+        for index in objects.indices {
+            var list = objects[index]["indexRule"] as? [String: Any] ?? [:]
+            for key in Self.legacyIndexKeys {
+                if let value = objects[index].removeValue(forKey: key), list[key] == nil { list[key] = value }
+            }
+            if !list.isEmpty { objects[index]["indexRule"] = list }
+            var detail = objects[index]["detailRule"] as? [String: Any] ?? [:]
+            for (old, new) in Self.legacyDetailKeys {
+                if let value = objects[index].removeValue(forKey: old), detail[new] == nil { detail[new] = value }
+            }
+            if !detail.isEmpty { objects[index]["detailRule"] = detail }
+        }
+        let normalized = try JSONSerialization.data(withJSONObject: objects)
+        let rules = try JSONDecoder().decode([SiteRule].self, from: normalized)
         guard !rules.isEmpty, rules.allSatisfy(\.isValid), Set(rules.map(\.id)).count == rules.count else {
             throw RuleStorageError.invalidData
         }

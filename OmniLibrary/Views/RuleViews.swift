@@ -3,7 +3,11 @@ import UniformTypeIdentifiers
 
 final class RuleEditorState: ObservableObject {
     @Published var rule: SiteRule
-    init(_ rule: SiteRule) { self.rule = rule }
+    init(_ rule: SiteRule) {
+        var editable = rule
+        if editable.pages == nil { editable.pages = [] }
+        self.rule = editable
+    }
 }
 final class RuleListState: ObservableObject {
     @Published var editing: SiteRule?
@@ -14,15 +18,16 @@ struct RuleListView: View {
     @ObservedObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @StateObject private var ui = RuleListState()
+    @AppStorage("chineseConversion") private var chineseConversion = "original"
     var body: some View {
         NavigationStack {
             List {
                 ForEach(store.rules) { rule in
                     HStack {
                         Button { store.select(rule.id); dismiss() } label: {
-                            HStack { VStack(alignment: .leading) { Text(rule.name); Text(rule.indexURL).font(.caption).foregroundStyle(.secondary).lineLimit(1) }; Spacer(); if store.selectedID == rule.id { Image(systemName: "checkmark") } }
+                            HStack { VStack(alignment: .leading) { Text(ChineseScript.convert(rule.name, mode: chineseConversion)); Text(rule.resolvedURL(rule.indexURL)?.host ?? rule.domain ?? rule.indexURL).font(.caption).foregroundStyle(.secondary).lineLimit(1) }; Spacer(); if store.selectedID == rule.id { Image(systemName: "checkmark") } }
                         }.buttonStyle(.plain)
-                        Button { ui.editing = rule } label: { Image(systemName: "slider.horizontal.3") }.buttonStyle(.borderless).accessibilityLabel("Edit \(rule.name)")
+                        Button { ui.editing = rule } label: { Image(systemName: "slider.horizontal.3") }.buttonStyle(.borderless).accessibilityLabel("Edit \(ChineseScript.convert(rule.name, mode: chineseConversion))")
                     }
                 }.onDelete { offsets in
                     let ids = offsets.map { store.rules[$0].id }
@@ -56,31 +61,87 @@ struct RuleEditorView: View {
         NavigationStack {
             Form {
                 Section("Source") {
-                    TextField("Name", text: $ui.rule.name)
-                    field("List URL", $ui.rule.indexURL)
-                    field("Search URL ({keyword} for the query)", $ui.rule.searchURL)
+                    explainedField("Name", $ui.rule.name, "A label shown in the source list.", example: "Example: My Novels")
+                    explainedField("Domain (optional)", Binding(get: { ui.rule.domain ?? "" }, set: { ui.rule.domain = $0.isEmpty ? nil : $0 }), "The shared website origin for relative paths.", example: "Example: https://example.com")
+                    explainedField("List URL or path", $ui.rule.indexURL, "The source's default page containing books or articles.", example: "Example: /novel/list")
+                    explainedField("Search URL (optional)", $ui.rule.searchURL, "Use {keyword} where the search term should be inserted.", example: "Example: /novel/list?keyword={keyword}")
                     Picker("Content Type", selection: $ui.rule.contentType) { ForEach(SiteRule.ContentType.allCases) { Text($0.label).tag($0) } }
+                    Text("Text reads paragraphs; Images displays chapter images.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Pages") {
+                    if let pages = ui.rule.pages {
+                        ForEach(Array(pages.enumerated()), id: \.element.id) { index, _ in
+                            VStack(alignment: .leading, spacing: 8) {
+                                explainedField("Page Name", pageBinding(index, keyPath: \.name), "The tab label.", example: "Example: Most Viewed")
+                                explainedField("Page URL or path", pageBinding(index, keyPath: \.url), "The list page loaded when this tab is selected.", example: "Example: /novel/list?sort=3")
+                            }
+                        }.onDelete { offsets in ui.rule.pages?.remove(atOffsets: offsets) }
+                    }
+                    Button("Add Page") { ui.rule.pages?.append(SitePage(name: "", url: "https://")) }
+                    Text("Pages share the list selectors below. Swipe left on a page to delete it. With no pages, the default list URL is used.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("List CSS Selectors") {
-                    field("Item", $ui.rule.itemSelector); field("Title", $ui.rule.titleSelector); field("Link", $ui.rule.linkSelector)
-                    field("Cover (optional)", $ui.rule.coverSelector); field("Author (optional)", $ui.rule.authorSelector)
-                    Text("Use this for the item’s own href. Other selectors are relative to the item.") .font(.caption).foregroundStyle(.secondary)
+                    explainedField("Item", $ui.rule.itemSelector, "Selects each book or article on a list page.", example: "Example: .book-card")
+                    explainedField("Title", $ui.rule.titleSelector, "Selects the title inside each item.", example: "Example: .title")
+                    explainedField("Link", $ui.rule.linkSelector, "Selects the link to the detail page inside each item. Use this when the item itself is a link.", example: "Example: a or this")
+                    explainedField("Cover (optional)", $ui.rule.coverSelector, "Selects the cover image inside each item.", example: "Example: img")
+                    explainedField("Author (optional)", $ui.rule.authorSelector, "Selects the author inside each item.", example: "Example: .author")
+                }
+                Section("Detail Page CSS Selectors (Optional)") {
+                    explainedField("Title", optionalBinding(\.detailTitleSelector), "Selects the book title on its detail page. Falls back to the list title.", example: "Example: h1")
+                    explainedField("Cover", optionalBinding(\.detailCoverSelector), "Selects the detail-page cover image. Falls back to the list cover.", example: "Example: .cover img")
+                    explainedField("Author", optionalBinding(\.detailAuthorSelector), "Selects the author on the detail page. Falls back to the list author.", example: "Example: .author")
+                    explainedField("Description", optionalBinding(\.detailDescriptionSelector), "Selects the book summary on the detail page.", example: "Example: .description")
+                }
+                Section("Tags and Comments CSS Selectors (Optional)") {
+                    explainedField("Tags", detailBinding(\.tagSelector), "Selects each tag on the detail page.", example: "Example: .tags a")
+                    explainedField("Comment Item", detailBinding(\.commentItemSelector), "Selects each comment on the detail page.", example: "Example: .comments > .comment")
+                    explainedField("Comment Author", detailBinding(\.commentAuthorSelector), "Selects the author within each comment.", example: "Example: .author")
+                    explainedField("Comment Text", detailBinding(\.commentTextSelector), "Selects the text within each comment.", example: "Example: .body")
+                    explainedField("Comment Time", detailBinding(\.commentTimeSelector), "Selects the time within each comment.", example: "Example: .time")
+                    explainedField("Comment Rating", detailBinding(\.commentRatingSelector), "Selects the rating within each comment.", example: "Example: .rating")
                 }
                 Section("Chapter List CSS Selectors") {
-                    field("Chapter Item", $ui.rule.chapterSelector); field("Chapter Title", $ui.rule.chapterTitleSelector); field("Chapter Link", $ui.rule.chapterLinkSelector)
+                    explainedField("Chapter Item", $ui.rule.chapterSelector, "Selects each chapter on the detail page.", example: "Example: .chapter")
+                    explainedField("Chapter Title", $ui.rule.chapterTitleSelector, "Selects the title within each chapter item.", example: "Example: .chapter-title")
+                    explainedField("Chapter Link", $ui.rule.chapterLinkSelector, "Selects the link to the chapter. Use this if the chapter item itself is a link.", example: "Example: a or this")
                 }
                 Section("Reading Page CSS Selectors") {
-                    field("Title (optional)", $ui.rule.contentTitleSelector)
-                    if ui.rule.contentType == .text { field("Text Paragraphs", $ui.rule.contentSelector) }
-                    else { field("Image Elements", $ui.rule.imageSelector) }
+                    explainedField("Title (optional)", $ui.rule.contentTitleSelector, "Selects the chapter title on the reading page.", example: "Example: h1")
+                    if ui.rule.contentType == .text { explainedField("Text Paragraphs", $ui.rule.contentSelector, "Selects the paragraphs containing the chapter text.", example: "Example: .reader-body p") }
+                    else { explainedField("Image Elements", $ui.rule.imageSelector, "Selects the image elements, in reading order.", example: "Example: .reader img") }
                 }
-                Section { Text("Pages must provide HTML selectable with CSS. Only some site rule JSON fields are supported; review settings after import.") .font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Selectors use CSS. List and chapter fields are relative to each item; reading-page selectors apply to the whole page.").font(.caption).foregroundStyle(.secondary) }
+
             }
             .navigationTitle("Edit Site Rule")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Save") { let reload = store.selectedID == ui.rule.id; if store.save(ui.rule) { dismiss(); if reload { Task { await store.list() } } } }.disabled(!ui.rule.isValid) } }
         }
     }
-    private func field(_ title: String, _ value: Binding<String>) -> some View {
-        TextField(title, text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
+    private func detailBinding(_ keyPath: WritableKeyPath<DetailRule, String?>) -> Binding<String> {
+        Binding(get: { ui.rule.detailRule?[keyPath: keyPath] ?? "" }, set: { value in
+            if ui.rule.detailRule == nil { ui.rule.detailRule = DetailRule() }
+            ui.rule.detailRule?[keyPath: keyPath] = value
+        })
     }
+    private func optionalBinding(_ keyPath: WritableKeyPath<SiteRule, String?>) -> Binding<String> {
+        Binding(get: { ui.rule[keyPath: keyPath] ?? "" }, set: { ui.rule[keyPath: keyPath] = $0 })
+    }
+    private func pageBinding(_ index: Int, keyPath: WritableKeyPath<SitePage, String>) -> Binding<String> {
+        Binding(get: { ui.rule.pages?[safe: index]?[keyPath: keyPath] ?? "" }, set: { value in
+            guard let pages = ui.rule.pages, pages.indices.contains(index) else { return }
+            ui.rule.pages?[index][keyPath: keyPath] = value
+        })
+    }
+    private func explainedField(_ title: String, _ value: Binding<String>, _ description: String, example: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline.weight(.medium))
+            TextField(example, text: value).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Text(description).font(.caption).foregroundStyle(.secondary)
+        }.padding(.vertical, 3)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

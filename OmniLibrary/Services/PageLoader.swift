@@ -17,12 +17,12 @@ final class PageLoader: NSObject, ObservableObject, WKNavigationDelegate {
         webView.navigationDelegate = self
     }
 
-    func load(_ url: URL) async throws {
+    func load(_ url: URL, refresh: Bool = false) async throws {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation?.resume(throwing: CancellationError())
             self.timeoutTask?.cancel()
             self.continuation = continuation
-            self.currentNavigation = self.webView.load(URLRequest(url: url))
+            self.currentNavigation = self.webView.load(URLRequest(url: url, cachePolicy: refresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy))
             self.timeoutTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { return }
