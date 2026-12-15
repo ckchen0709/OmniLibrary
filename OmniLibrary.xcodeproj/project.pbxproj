@@ -1,0 +1,48 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  B00000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/OmniLibraryApp.swift"; sourceTree = "<group>"; };
+  C00000000000000000000001 = {isa = PBXBuildFile; fileRef = B00000000000000000000001; };
+  B00000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/Content.swift"; sourceTree = "<group>"; };
+  C00000000000000000000002 = {isa = PBXBuildFile; fileRef = B00000000000000000000002; };
+  B00000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models/SiteRule.swift"; sourceTree = "<group>"; };
+  C00000000000000000000003 = {isa = PBXBuildFile; fileRef = B00000000000000000000003; };
+  B00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Services/PageLoader.swift"; sourceTree = "<group>"; };
+  C00000000000000000000004 = {isa = PBXBuildFile; fileRef = B00000000000000000000004; };
+  B00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Services/RuleRepository.swift"; sourceTree = "<group>"; };
+  C00000000000000000000005 = {isa = PBXBuildFile; fileRef = B00000000000000000000005; };
+  B00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Services/Store.swift"; sourceTree = "<group>"; };
+  C00000000000000000000006 = {isa = PBXBuildFile; fileRef = B00000000000000000000006; };
+  B00000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/BookView.swift"; sourceTree = "<group>"; };
+  C00000000000000000000007 = {isa = PBXBuildFile; fileRef = B00000000000000000000007; };
+  B00000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/BrowserView.swift"; sourceTree = "<group>"; };
+  C00000000000000000000008 = {isa = PBXBuildFile; fileRef = B00000000000000000000008; };
+  B00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/LibraryView.swift"; sourceTree = "<group>"; };
+  C00000000000000000000009 = {isa = PBXBuildFile; fileRef = B00000000000000000000009; };
+  B0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ReaderView.swift"; sourceTree = "<group>"; };
+  C0000000000000000000000A = {isa = PBXBuildFile; fileRef = B0000000000000000000000A; };
+  B0000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/RuleViews.swift"; sourceTree = "<group>"; };
+  C0000000000000000000000B = {isa = PBXBuildFile; fileRef = B0000000000000000000000B; };
+  B000000000000000000000FF = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/DefaultRules.json; sourceTree = "<group>"; };
+  C000000000000000000000FF = {isa = PBXBuildFile; fileRef = B000000000000000000000FF; };
+  A00000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OmniLibrary.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000005, A00000000000000000000006); sourceTree = "<group>"; };
+  A00000000000000000000005 = {isa = PBXGroup; children = (B00000000000000000000001, B00000000000000000000002, B00000000000000000000003, B00000000000000000000004, B00000000000000000000005, B00000000000000000000006, B00000000000000000000007, B00000000000000000000008, B00000000000000000000009, B0000000000000000000000A, B0000000000000000000000B, B000000000000000000000FF); path = OmniLibrary; sourceTree = "<group>"; };
+  A00000000000000000000006 = {isa = PBXGroup; children = (A00000000000000000000003); name = Products; sourceTree = "<group>"; };
+  A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000001, C00000000000000000000002, C00000000000000000000003, C00000000000000000000004, C00000000000000000000005, C00000000000000000000006, C00000000000000000000007, C00000000000000000000008, C00000000000000000000009, C0000000000000000000000A, C0000000000000000000000B); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C000000000000000000000FF); runOnlyForDeploymentPostprocessing = 0; };
+  A0000000000000000000000A = {isa = PBXNativeTarget; buildConfigurationList = A0000000000000000000000F; buildPhases = (A00000000000000000000007,A00000000000000000000008,A00000000000000000000009); buildRules = (); dependencies = (); name = OmniLibrary; productName = OmniLibrary; productReference = A00000000000000000000003; productType = "com.apple.product-type.application"; };
+  A0000000000000000000000B = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {A0000000000000000000000A = {CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A0000000000000000000000E; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = A00000000000000000000004; productRefGroup = A00000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = (A0000000000000000000000A); };
+  A0000000000000000000000C = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+  A0000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+  A0000000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000C,A0000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A0000000000000000000000F = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000010,A00000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Omni Library"; MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = com.example.OmniLibrary; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+  A00000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Omni Library"; MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = com.example.OmniLibrary; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+ };
+ rootObject = A0000000000000000000000B;
+}
