@@ -47,7 +47,9 @@ struct DetailRule: Codable, Hashable {
     var chapterSelector: String? = nil
     var chapterTitleSelector: String? = nil
     var chapterLinkSelector: String? = nil
+    var singleChapterSelector: String? = nil
     var tagSelector: String? = nil
+    var tagExcludeSelector: String? = nil
     var commentItemSelector: String? = nil
     var commentAuthorSelector: String? = nil
     var commentTextSelector: String? = nil
@@ -85,6 +87,14 @@ struct SiteRule: Codable, Identifiable, Hashable {
     var pages: [SitePage]? = nil
     var domain: String? = nil
     var detailRule: DetailRule? = nil
+    var imageReaderMode: ImageReaderMode? = nil
+    var websiteComicSelector: String? = nil
+    enum ImageReaderMode: String, Codable, CaseIterable, Identifiable {
+        case native, website
+        var id: String { rawValue }
+        var label: String { self == .native ? "Native Images" : "Website Reader" }
+    }
+    var usesWebsiteReader: Bool { contentType == .images && imageReaderMode == .website }
     var detailTitleSelector: String? {
         get { detailRule?.titleSelector }
         set { if detailRule == nil { detailRule = DetailRule() }; detailRule?.titleSelector = newValue }
@@ -102,7 +112,7 @@ struct SiteRule: Codable, Identifiable, Hashable {
         set { if detailRule == nil { detailRule = DetailRule() }; detailRule?.descriptionSelector = newValue }
     }
     private enum CodingKeys: String, CodingKey {
-        case name, indexRule, contentTitleSelector, contentSelector, imageSelector, contentType, pages, domain, detailRule
+        case name, indexRule, contentTitleSelector, contentSelector, imageSelector, contentType, pages, domain, detailRule, imageReaderMode, websiteComicSelector
     }
     enum ContentType: String, Codable, CaseIterable, Identifiable {
         case text, images
@@ -137,10 +147,11 @@ struct SiteRule: Codable, Identifiable, Hashable {
     }
     var isValid: Bool {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              resolvedURL(indexURL) != nil,
+              let domain, !domain.isEmpty,
+              resolvedURL(domain) != nil, resolvedURL(indexURL) != nil,
               !itemSelector.isEmpty, !titleSelector.isEmpty, !linkSelector.isEmpty,
               !chapterSelector.isEmpty, !chapterTitleSelector.isEmpty, !chapterLinkSelector.isEmpty else { return false }
         guard (pages ?? []).allSatisfy({ $0.hasName && resolvedURL($0.url) != nil }), Set((pages ?? []).map(\.id)).count == (pages ?? []).count else { return false }
-        return contentType == .text ? !contentSelector.isEmpty : !imageSelector.isEmpty
+        return contentType == .text ? !contentSelector.isEmpty : (usesWebsiteReader || !imageSelector.isEmpty)
     }
 }

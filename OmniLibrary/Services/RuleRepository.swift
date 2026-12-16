@@ -23,20 +23,69 @@ struct RuleRepository {
             let data = try Data(contentsOf: fileURL)
             migrateSelection(from: data)
             let stored = try decode(data)
-            let updated = try mergeDefaultPages(into: stored)
-            if updated != stored || containsLegacyIDs(data) || containsLegacyDetailFields(data) || containsLegacyIndexFields(data) { try save(updated) }
+            let migrated = try mergeDefaultPages(into: stored)
+            let sources = try addBundledSourcesOnce(to: migrated)
+            let updated = try addComicPagesOnce(to: sources)
+            if updated != stored || containsLegacyIDs(data) || containsLegacyDetailFields(data) || containsLegacyIndexFields(data) || containsMissingDomain(data) { try save(updated) }
+            defaults.set(true, forKey: "bundledSourcesMigrationV2")
+            defaults.set(true, forKey: "comicPagesMigrationV1")
             return updated
         }
         if let previous = defaults.data(forKey: "siteRules") {
             migrateSelection(from: previous)
             let migrated = try mergeDefaultPages(into: decode(previous))
-            try save(migrated)
+            let sources = try addBundledSourcesOnce(to: migrated)
+            let updated = try addComicPagesOnce(to: sources)
+            try save(updated)
+            defaults.set(true, forKey: "bundledSourcesMigrationV2")
+            defaults.set(true, forKey: "comicPagesMigrationV1")
             defaults.removeObject(forKey: "siteRules")
-            return migrated
+            return updated
         }
         let initial = try loadDefaults()
         try save(initial)
+        defaults.set(true, forKey: "bundledSourcesMigrationV2")
+        defaults.set(true, forKey: "comicPagesMigrationV1")
         return initial
+    }
+
+    private func addBundledSourcesOnce(to rules: [SiteRule]) throws -> [SiteRule] {
+        guard !defaults.bool(forKey: "bundledSourcesMigrationV2") else { return rules }
+        let bundled = try loadDefaults()
+        var result = rules
+        for candidate in bundled {
+            let host = candidate.resolvedURL(candidate.indexURL)?.host?.lowercased()
+            if host == "18comic.vip", !result.contains(where: { $0.resolvedURL($0.indexURL)?.host?.lowercased() == host }) {
+                result.append(candidate)
+            }
+        }
+        return result
+    }
+
+    private func addComicPagesOnce(to rules: [SiteRule]) throws -> [SiteRule] {
+        guard !defaults.bool(forKey: "comicPagesMigrationV1") else { return rules }
+        let bundled = try loadDefaults()
+        guard let source = bundled.first(where: { $0.resolvedURL($0.indexURL)?.host?.lowercased() == "18comic.vip" }) else { return rules }
+        let paths = Set(["/albums/single/sub/chinese", "/albums/doujin/sub/chinese"])
+        let additions = (source.pages ?? []).filter { page in
+            guard let url = source.resolvedURL(page.url) else { return false }
+            return paths.contains(url.path)
+        }
+        return rules.map { rule in
+            guard rule.resolvedURL(rule.indexURL)?.host?.lowercased() == "18comic.vip" else { return rule }
+            var updated = rule
+            var pages = updated.pages ?? []
+            for page in additions {
+                guard let expected = source.resolvedURL(page.url) else { continue }
+                if !pages.contains(where: { updated.resolvedURL($0.url) == expected }) {
+                    var added = page
+                    if updated.resolvedURL(page.url) != expected { added.url = expected.absoluteString }
+                    pages.append(added)
+                }
+            }
+            updated.pages = pages
+            return updated
+        }
     }
 
     private func mergeDefaultPages(into rules: [SiteRule]) throws -> [SiteRule] {
@@ -48,10 +97,12 @@ struct RuleRepository {
                 if updated.domain == nil { updated.domain = original.domain }
                 updated.pages = pages
             }
+            if updated.websiteComicSelector == nil { updated.websiteComicSelector = original.websiteComicSelector }
             if updated.detailTitleSelector == nil || updated.detailTitleSelector == "h1.nd-t2" { updated.detailTitleSelector = original.detailTitleSelector }
             if updated.detailCoverSelector == nil { updated.detailCoverSelector = original.detailCoverSelector }
             if updated.detailDescriptionSelector == nil { updated.detailDescriptionSelector = original.detailDescriptionSelector }
             if updated.detailRule?.tagSelector == nil { updated.detailRule?.tagSelector = original.detailRule?.tagSelector }
+            if updated.detailRule?.tagExcludeSelector == nil { updated.detailRule?.tagExcludeSelector = original.detailRule?.tagExcludeSelector }
             if updated.detailRule?.commentItemSelector == nil { updated.detailRule?.commentItemSelector = original.detailRule?.commentItemSelector }
             if updated.detailRule?.commentAuthorSelector == nil { updated.detailRule?.commentAuthorSelector = original.detailRule?.commentAuthorSelector }
             if updated.detailRule?.commentTextSelector == nil { updated.detailRule?.commentTextSelector = original.detailRule?.commentTextSelector }
@@ -87,6 +138,11 @@ struct RuleRepository {
         "chapterSelector": "chapterSelector", "chapterTitleSelector": "chapterTitleSelector", "chapterLinkSelector": "chapterLinkSelector"
     ]
 
+    private func containsMissingDomain(_ data: Data) -> Bool {
+        guard let rules = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return false }
+        return rules.contains { ($0["domain"] as? String ?? "").isEmpty }
+    }
+
     private static let legacyIndexKeys = ["indexURL", "searchURL", "itemSelector", "titleSelector", "linkSelector", "coverSelector", "authorSelector"]
 
     private func containsLegacyIndexFields(_ data: Data) -> Bool {
@@ -118,6 +174,12 @@ struct RuleRepository {
                 if let value = objects[index].removeValue(forKey: key), list[key] == nil { list[key] = value }
             }
             if !list.isEmpty { objects[index]["indexRule"] = list }
+            if (objects[index]["domain"] as? String ?? "").isEmpty,
+               let value = list["indexURL"] as? String,
+               let source = URLComponents(string: value), let scheme = source.scheme, let host = source.host {
+                var origin = URLComponents(); origin.scheme = scheme; origin.host = host; origin.port = source.port
+                objects[index]["domain"] = origin.string
+            }
             var detail = objects[index]["detailRule"] as? [String: Any] ?? [:]
             for (old, new) in Self.legacyDetailKeys {
                 if let value = objects[index].removeValue(forKey: old), detail[new] == nil { detail[new] = value }
@@ -191,7 +253,9 @@ enum SiteRuleImporter {
         let imageCSS = image == "this" ? content : "\(content) \(image)"
         let search = (root["searchUrl"] as? String ?? "").replacingOccurrences(of: "{keyword:}", with: "{keyword}")
         if search.replacingOccurrences(of: "{keyword}", with: "").contains("{") { throw ImportError.unsupported("The search URL contains unsupported placeholders.") }
-        let rule = SiteRule(name: name, indexURL: index, searchURL: search, itemSelector: item, titleSelector: title, linkSelector: link, coverSelector: cover, authorSelector: author, chapterSelector: chapterItem, chapterTitleSelector: chapterTitle, chapterLinkSelector: chapterLink, contentTitleSelector: "", contentSelector: "", imageSelector: imageCSS, contentType: .images)
+        guard let source = URLComponents(string: index), let scheme = source.scheme, let host = source.host else { throw ImportError.unsupported("The list URL must include a domain.") }
+        var origin = URLComponents(); origin.scheme = scheme; origin.host = host; origin.port = source.port
+        let rule = SiteRule(name: name, indexURL: index, searchURL: search, itemSelector: item, titleSelector: title, linkSelector: link, coverSelector: cover, authorSelector: author, chapterSelector: chapterItem, chapterTitleSelector: chapterTitle, chapterLinkSelector: chapterLink, contentTitleSelector: "", contentSelector: "", imageSelector: imageCSS, contentType: .images, domain: origin.string)
         guard rule.isValid else { throw ImportError.unsupported("The site rule is incomplete.") }
         return rule
     }

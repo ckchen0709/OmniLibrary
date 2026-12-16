@@ -62,10 +62,19 @@ struct RuleEditorView: View {
             Form {
                 Section("Source") {
                     explainedField("Name", $ui.rule.name, "A label shown in the source list.", example: "Example: My Novels")
-                    explainedField("Domain (optional)", Binding(get: { ui.rule.domain ?? "" }, set: { ui.rule.domain = $0.isEmpty ? nil : $0 }), "The shared website origin for relative paths.", example: "Example: https://example.com")
+                    explainedField("Domain (required)", Binding(get: { ui.rule.domain ?? "" }, set: { ui.rule.domain = $0.isEmpty ? nil : $0 }), "The required website origin used to resolve relative paths.", example: "Example: https://example.com")
                     explainedField("List URL or path", $ui.rule.indexURL, "The source's default page containing books or articles.", example: "Example: /novel/list")
                     explainedField("Search URL (optional)", $ui.rule.searchURL, "Use {keyword} where the search term should be inserted.", example: "Example: /novel/list?keyword={keyword}")
                     Picker("Content Type", selection: $ui.rule.contentType) { ForEach(SiteRule.ContentType.allCases) { Text($0.label).tag($0) } }
+                    if ui.rule.contentType == .images {
+                        Picker("Image Reader", selection: Binding(get: { ui.rule.imageReaderMode ?? .native }, set: { ui.rule.imageReaderMode = $0 })) {
+                            ForEach(SiteRule.ImageReaderMode.allCases) { Text($0.label).tag($0) }
+                        }
+                        Text("Website Reader uses the site's own rendering and shared sign-in session.").font(.caption).foregroundStyle(.secondary)
+                        if ui.rule.usesWebsiteReader {
+                            explainedField("Comic Container Selector", optionalBinding(\.websiteComicSelector), "Selects each comic page to show without the rest of the website.", example: "Example: .comic-page")
+                        }
+                    }
                     Text("Text reads paragraphs; Images displays chapter images.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Pages") {
@@ -95,6 +104,7 @@ struct RuleEditorView: View {
                 }
                 Section("Tags and Comments CSS Selectors (Optional)") {
                     explainedField("Tags", detailBinding(\.tagSelector), "Selects each tag on the detail page.", example: "Example: .tags a")
+                    explainedField("Tag Exclusions (optional)", detailBinding(\.tagExcludeSelector), "Removes matching nested elements, such as tag counts, from tag names.", example: "Example: em")
                     explainedField("Comment Item", detailBinding(\.commentItemSelector), "Selects each comment on the detail page.", example: "Example: .comments > .comment")
                     explainedField("Comment Author", detailBinding(\.commentAuthorSelector), "Selects the author within each comment.", example: "Example: .author")
                     explainedField("Comment Text", detailBinding(\.commentTextSelector), "Selects the text within each comment.", example: "Example: .body")
@@ -105,11 +115,12 @@ struct RuleEditorView: View {
                     explainedField("Chapter Item", $ui.rule.chapterSelector, "Selects each chapter on the detail page.", example: "Example: .chapter")
                     explainedField("Chapter Title", $ui.rule.chapterTitleSelector, "Selects the title within each chapter item.", example: "Example: .chapter-title")
                     explainedField("Chapter Link", $ui.rule.chapterLinkSelector, "Selects the link to the chapter. Use this if the chapter item itself is a link.", example: "Example: a or this")
+                    explainedField("Single Chapter Link (optional)", detailBinding(\.singleChapterSelector), "Used when the detail page has no chapter list.", example: "Example: a.reading")
                 }
                 Section("Reading Page CSS Selectors") {
                     explainedField("Title (optional)", $ui.rule.contentTitleSelector, "Selects the chapter title on the reading page.", example: "Example: h1")
                     if ui.rule.contentType == .text { explainedField("Text Paragraphs", $ui.rule.contentSelector, "Selects the paragraphs containing the chapter text.", example: "Example: .reader-body p") }
-                    else { explainedField("Image Elements", $ui.rule.imageSelector, "Selects the image elements, in reading order.", example: "Example: .reader img") }
+                    else if !ui.rule.usesWebsiteReader { explainedField("Image Elements", $ui.rule.imageSelector, "Selects the image elements, in reading order.", example: "Example: .reader img") }
                 }
                 Section { Text("Selectors use CSS. List and chapter fields are relative to each item; reading-page selectors apply to the whole page.").font(.caption).foregroundStyle(.secondary) }
 

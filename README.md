@@ -1,6 +1,6 @@
 # Omni Library
 
-Omni Library is a prototype iOS 17+ reader for multiple websites. Add, edit, delete, and switch website rules in the app. Rules specify CSS selectors for lists, chapter directories, and text or image content, making them suitable for novels and some manga websites.
+Omni Library is a prototype iOS 17+ reader for multiple websites. Add, edit, delete, and switch website rules in the app. Rules specify CSS selectors for lists, chapter directories, and text or image content. Image sources can use native image rendering or open chapter pages in the website reader, which shares the WebKit sign-in session and uses the configured comic container selector to show only rendered comic pages. A loading indicator remains visible until a rendered page is ready.
 
 Rules are stored as JSON in the app's Application Support directory. The app requires a local `OmniLibrary/Resources/DefaultRules.json` file; this file is excluded from Git and must be supplied separately before building.
 
@@ -8,7 +8,7 @@ Rules are stored as JSON in the app's Application Support directory. The app req
 
 1. Open `OmniLibrary.xcodeproj` in Xcode and run the app on an iOS simulator. For a physical device, configure your Apple development team and a unique bundle identifier.
 2. Tap **Website Sources** in the upper-left corner. Tap **+** to add a source, or tap the edit button beside an existing source. Tap a source to select it; swipe left to delete one. At least one source must remain.
-3. Optionally enter a shared domain such as `https://example.com`; list, search, and Page URLs can then use relative paths such as `/novel/list`. Absolute URLs remain supported. Enter the list URL and CSS selectors. Add named Pages with their own list URLs to offer different categories or sort orders; they share the source’s list selectors. For list and chapter links, `this` uses the item element's own `href`; other selectors are evaluated within each item. A search URL can contain `{keyword}`. Leave it empty if the source does not support search. Search uses the source search URL independently of the selected Page.
+3. Enter the required shared domain such as `https://example.com`; list, search, and Page URLs can then use relative paths such as `/novel/list`. Absolute URLs remain supported. Enter the list URL and CSS selectors. Add named Pages with their own list URLs to offer different categories or sort orders; they share the source’s list selectors. For list and chapter links, `this` uses the item element's own `href`; other selectors are evaluated within each item. A search URL can contain `{keyword}`. Leave it empty if the source does not support search. Search uses the source search URL independently of the selected Page.
 4. Optionally configure detail-page selectors for the title, cover, author, and description. Configure the chapter item, title, and link selectors, then the text paragraph or image selector for the reading page. Reading-page selectors apply to the whole document. Images use the element's `currentSrc` or `src`.
 5. If a website requires sign-in, tap **Sign In** in the upper-right corner and sign in or complete its verification in the built-in browser. Return to the app and reload. WebKit manages the website session.
 
@@ -20,7 +20,7 @@ Regular expressions, replacements, URL ID templates, pagination, multiple pages,
 
 ## Page cache
 
-Visited lists, book details and chapter text are cached on the device and reused on later visits. Pull down at the top of a list, detail, chapter directory or reading page to refresh that page. A refresh keeps existing cached content if the request fails. Cache entries are specific to the source rule and URL, and iOS may remove them when storage is needed. Images are not downloaded for offline use. Website sessions are managed separately by WebKit. Cached content is not isolated by website account; sign out or account changes do not automatically clear it.
+Visited lists, book details and chapter text are cached on the device and reused on later visits. Pull down at the top of a list, detail, chapter directory or reading page to refresh that page. A refresh keeps existing cached content if the request fails. Cache entries are specific to the source rule and URL, and iOS may remove them when storage is needed. Images are not downloaded for offline use. Website Reader relies on WebKit and the website’s cache policies rather than the parsed-page cache. Website sessions are managed separately by WebKit. Cached content is not isolated by website account; sign out or account changes do not automatically clear it.
 
 List URL, search URL, and list selectors are grouped under `indexRule`. Detail-page metadata and chapter-list selectors are grouped under `detailRule` in the JSON. Existing flat selector fields are migrated automatically.
 

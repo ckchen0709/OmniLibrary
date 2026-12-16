@@ -13,6 +13,10 @@ struct ReaderView: View {
     }
     var position: Int { chapters.firstIndex(of: ui.selected) ?? 0 }
     var body: some View {
+        Group {
+            if store.selectedRule.usesWebsiteReader {
+                WebsiteComicReader(chapter: ui.selected, selector: store.selectedRule.websiteComicSelector ?? "", onPrevious: { moveWebsite(-1) }, onNext: { moveWebsite(1) }, hasPrevious: position > 0, hasNext: position + 1 < chapters.count).id(ui.selected.id)
+            } else {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -29,6 +33,52 @@ struct ReaderView: View {
         .navigationTitle("Read").navigationBarTitleDisplayMode(.inline)
         .toolbar { Menu { Button("Increase Text Size") { fontSize = min(fontSize + 2, 36) }; Button("Decrease Text Size") { fontSize = max(fontSize - 2, 14) } } label: { Image(systemName: "textformat.size") } }
         .task(id: ui.selected.id) { await store.openChapter(ui.selected) }
+            }
+        }
+    }
+    private func moveWebsite(_ offset: Int) {
+        let next = position + offset
+        guard chapters.indices.contains(next) else { return }
+        ui.selected = chapters[next]
     }
     private func move(_ offset: Int, _ proxy: ScrollViewProxy) { let next = position + offset; guard chapters.indices.contains(next) else { return }; ui.selected = chapters[next]; proxy.scrollTo("top", anchor: .top) }
+}
+
+final class ComicWebsiteState: ObservableObject {
+    @Published var loading = true
+    @Published var error: String?
+}
+
+struct WebsiteComicReader: View {
+    let chapter: Chapter
+    let selector: String
+    @StateObject private var state = ComicWebsiteState()
+    @AppStorage("chineseConversion") private var chineseConversion = "original"
+    let onPrevious: () -> Void
+    let onNext: () -> Void
+    let hasPrevious: Bool
+    let hasNext: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let url = URL(string: chapter.id), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil {
+                ZStack {
+                    ComicWebsiteView(url: url, selector: selector, state: state).id(url)
+                        .opacity(state.loading || state.error != nil ? 0 : 1)
+                    if state.loading { ProgressView("Loading comic…") }
+                    else if let error = state.error {
+                        ContentUnavailableView("Unable to Load Comic", systemImage: "exclamationmark.triangle", description: Text(error)).allowsHitTesting(false)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView("Invalid Chapter URL", systemImage: "exclamationmark.triangle")
+            }
+            HStack {
+                Button("Previous Chapter", action: onPrevious).disabled(!hasPrevious)
+                Spacer()
+                Button("Next Chapter", action: onNext).disabled(!hasNext)
+            }.padding().background(.bar)
+        }
+        .navigationTitle(ChineseScript.convert(chapter.title, mode: chineseConversion)).navigationBarTitleDisplayMode(.inline)
+    }
 }

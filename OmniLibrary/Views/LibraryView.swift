@@ -21,17 +21,36 @@ struct LibraryView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 pageTabs
-                List(store.books) { book in
-                    NavigationLink(value: book) {
-                        HStack(spacing: 12) {
-                            AsyncImage(url: URL(string: book.cover)) { image in image.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.15) }
-                                .frame(width: 58, height: 78).clipped().clipShape(RoundedRectangle(cornerRadius: 5))
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(ChineseScript.convert(book.title, mode: chineseConversion)).font(.headline)
-                                Text(ChineseScript.convert(book.author, mode: chineseConversion)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }.padding(.vertical, 3)
-                    }
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 16)], alignment: .leading, spacing: 20) {
+                        ForEach(store.books) { book in
+                            NavigationLink(value: book) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Color.secondary.opacity(0.15)
+                                        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                                        .overlay {
+                                            AsyncImage(url: URL(string: book.cover)) { phase in
+                                                if let image = phase.image {
+                                                    image.resizable().scaledToFill()
+                                                } else if phase.error != nil {
+                                                    Image(systemName: "book.closed").foregroundStyle(.secondary)
+                                                } else {
+                                                    ProgressView()
+                                                }
+                                            }
+                                        }
+                                        .clipped().clipShape(RoundedRectangle(cornerRadius: 8))
+                                    Text(ChineseScript.convert(book.title, mode: chineseConversion))
+                                        .font(.subheadline.weight(.medium)).lineLimit(2)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    if !book.author.isEmpty {
+                                        Text(ChineseScript.convert(book.author, mode: chineseConversion))
+                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .topLeading)
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding()
                 }
                 .overlay {
                     if store.books.isEmpty {
